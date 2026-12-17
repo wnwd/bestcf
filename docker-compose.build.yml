@@ -1,6 +1,9 @@
 # Override for building from source instead of pulling the published image:
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# The Dockerfile reads the pinned version from CFST_VERSION automatically
+# unless CFST_VERSION is explicitly overridden via --build-arg.
 services:
   bestcf:
-    build: .
+    build:
+      context: .
     image: bestcf:local

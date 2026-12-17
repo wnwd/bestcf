@@ -6,6 +6,13 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   # Docker Hub repository to publish. Override via repo variable DOCKERHUB_IMAGE.
   IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'wnwd/bestcf' }}
@@ -16,10 +23,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Lint run.sh
+        run: |
+          bash -n run.sh
+          shellcheck run.sh
+
       # The cfst version pinned in the CFST_VERSION file drives both the
       # build-arg (which cfst goes into the image) and a version tag.
       - id: cfst
-        run: echo "version=$(tr -d '[:space:]' < CFST_VERSION)" >> "$GITHUB_OUTPUT"
+        run: |
+          version="$(tr -d '[:space:]' < CFST_VERSION)"
+          printf '%s' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)*$'
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@v3
 
@@ -45,7 +60,7 @@ jobs:
           images: ${{ env.IMAGE }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=${{ steps.cfst.outputs.version }}
+            type=raw,value=cfst-${{ steps.cfst.outputs.version }}
             type=ref,event=tag
             type=sha,format=short
 
@@ -56,5 +71,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           build-args: |
             CFST_VERSION=${{ steps.cfst.outputs.version }}

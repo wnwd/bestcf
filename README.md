@@ -17,8 +17,8 @@ cron 式循环 → cfst 测速（视角 = 本机所在网络）→ 筛出合格 
   同组记录共用一个 IP；一组当前的 IP 只要还在合格池里就保持不动（粘性），
   掉出池才换池中最好的空闲 IP；池空了则全体不动。每台服务器用自己域名下的
   best 记录，单点风险和域名间关联都比全员共用一个 IP 更低。
-- **合格池标准**：丢包 = 0，且延迟 ≤ 本轮最优延迟 × `LATENCY_FACTOR`（默认 2），
-  同时不超过 `MAX_LATENCY_MS`（默认 300ms）。
+- **合格池标准**：丢包 = 0、下载速度 > 0（启用下载测速时，且 ≥ `MIN_SPEED_MBS`，默认 `0`），
+  且延迟 ≤ 本轮合格 IP 最优延迟 × `LATENCY_FACTOR`（默认 2），同时不超过 `MAX_LATENCY_MS`（默认 300ms）。
 - 测速视角决定一切：**容器跑在哪条线路上，优选的就是哪条线路的最优 IP**。
   家宽优选就必须跑在家里（如 N1），不要跑在云服务器上。
 - 目标记录必须是 **DNS only（灰云）**：开了橙云代理，域名会解析到 CF 的
@@ -40,7 +40,8 @@ docker logs -f bestcf
 ```
 
 从源码构建（可选）：`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
-构建时按目标架构从 XIU2/CloudflareSpeedTest 的 Release 拉取 cfst 二进制打进镜像。
+构建时默认读取 `CFST_VERSION` 文件锁定的版本（也可用 `--build-arg CFST_VERSION=...` 覆盖），
+按目标架构从 XIU2/CloudflareSpeedTest 的 Release 拉取 cfst 二进制打进镜像。
 
 ## 发布（GitHub Actions → Docker Hub）
 
@@ -70,11 +71,11 @@ Token 只写进 N1 本地的 `.env`，不进 git、不进聊天。
 
 ## 客户端用法
 
-六个 media 节点各自用自己域名下的 best 记录（见 targets.conf）：
+各节点各自使用自己域名下的 best 记录（示例见 `targets.conf.example`）：
 
 - 节点地址（server）填各自的 `best.<自己的域名>` —— 解析到该组当前分配的优选 IP
-- SNI / Host 仍填各自的 `media.<域名>` —— CF 靠 SNI 分流，与入口 IP 无关
-- 三组各持一个 IP：一组变质只影响组内两台，且粘性机制下多数轮次记录不变
+- SNI / Host 仍填各自业务域名（如 `app.<自己的域名>`）—— CF 靠 SNI 分流，与入口 IP 无关
+- 同组节点共享一个 IP，不同组尽量分配不同 IP：单组变质只影响组内节点，粘性机制下多数轮次记录不变
 
 从旧版（全员共用一条 best 记录）迁移：更新镜像与 targets.conf 后，
 逐个把客户端节点的 server 地址改成各自的 best 记录即可；SNI 不动。
@@ -84,11 +85,12 @@ Token 只写进 N1 本地的 `.env`，不进 git、不进聊天。
 | 变量 | 说明 |
 | --- | --- |
 | `CF_API_TOKEN` | 必填，须覆盖 targets.conf 里**全部 zone** 的 DNS Edit 权限 |
-| `CF_TTL` | 默认 120 |
+| `CF_TTL` | `1`（自动）或 `60`–`86400`，默认 `120` |
 | `CF_PROXIED` | 默认且应保持 `false` |
-| `RUN_INTERVAL` | 循环间隔秒数，默认 3600；设 0 = 只跑一轮就退出 |
+| `RUN_INTERVAL` | 循环间隔秒数，默认 `3600`；设 `0` = 只跑一轮就退出 |
 | `CFST_ARGS` | 透传给 cfst 的参数（不要带 `-o`），默认 `-dn 10`（池要够分） |
-| `MAX_LATENCY_MS` / `LATENCY_FACTOR` | 合格池门槛，默认 300 / 2 |
+| `MAX_LATENCY_MS` / `LATENCY_FACTOR` | 合格池延迟门槛，默认 `300` / `2` |
+| `MIN_SPEED_MBS` | 合格池最低下载速度（MB/s），默认 `0`（启用下载测速时仍会过滤 `0.00 MB/s` 失败项） |
 | `TARGETS_FILE` | 分发清单路径，默认 `/app/targets.conf`（compose 已挂载同名文件可覆盖） |
 
 ## 手动跑一轮 / 排查
@@ -100,8 +102,8 @@ docker logs bestcf                                 # 看每轮的最优 IP 与�
 
 常见问题：
 
-- 日志 `zone not found`：Token 没包含该 zone，或 `CF_ZONE_NAME` 写错。
-- 日志 `no valid best IP`：这一轮 cfst 没测出可用 IP（线路异常或参数过严），
-  下一轮会自动重试；可放宽 `CFST_ARGS`（如去掉延迟上限类参数）。
+- 日志 `zone not found`：Token 没包含该 zone，或 `targets.conf` 里对应的 zone 名写错。
+- 日志 `no qualified IPs this round`：这一轮 cfst 没测出合格 IP（线路异常、下载速度为 0 或门槛过严），
+  所有记录保持不动，下一轮会自动重试；可放宽 `MAX_LATENCY_MS` / `LATENCY_FACTOR` / `MIN_SPEED_MBS` 或调整 `CFST_ARGS`。
 - 解析到的不是优选 IP：检查该记录在 CF 控制台是不是灰云、TTL 是否太长、
   本地 DNS 缓存是否未过期。

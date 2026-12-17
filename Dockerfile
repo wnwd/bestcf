@@ -6,10 +6,12 @@ ARG CFST_VERSION=
 # Set automatically by docker buildx (amd64/arm64); empty for plain docker build.
 ARG TARGETARCH=
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends curl jq ca-certificates \
+RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl jq ca-certificates tzdata \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --no-create-home --uid 10001 bestcf
+
+ENV TZ=Asia/Shanghai
 
 WORKDIR /app
 

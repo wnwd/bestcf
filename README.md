@@ -88,6 +88,7 @@ Token 只写进 N1 本地的 `.env`，不进 git、不进聊天。
 | `CF_TTL` | `1`（自动）或 `60`–`86400`，默认 `120` |
 | `CF_PROXIED` | 默认且应保持 `false` |
 | `RUN_INTERVAL` | 循环间隔秒数，默认 `3600`；设 `0` = 只跑一轮就退出 |
+| `TZ` | 容器时区（影响日志时间），默认 `Asia/Shanghai` |
 | `CFST_ARGS` | 透传给 cfst 的参数（不要带 `-o`），默认 `-dn 10`（池要够分） |
 | `MAX_LATENCY_MS` / `LATENCY_FACTOR` | 合格池延迟门槛，默认 `300` / `2` |
 | `MIN_SPEED_MBS` | 合格池最低下载速度（MB/s），默认 `0`（启用下载测速时仍会过滤 `0.00 MB/s` 失败项） |

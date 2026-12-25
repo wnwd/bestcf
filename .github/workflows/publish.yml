@@ -38,7 +38,7 @@ jobs:
 
       - uses: docker/setup-qemu-action@v3
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       # Repo secrets to configure once:
       #   DOCKERHUB_USERNAME  Your PERSONAL Docker Hub username. Organizations
